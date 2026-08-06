@@ -1,6 +1,6 @@
 [project]
 name = "django-markdown-middleware"
-version = "0.2.0"
+version = "0.3.0"
 description = "A Django middleware for rendering Markdown responses."
 authors = [
     {name = "Moccu GmbH & Co. KG"},
@@ -10,7 +10,7 @@ readme = "README.rst"
 requires-python = ">=3.11"
 dependencies = [
     "Django>=5.2",
-    "html-to-markdown>=1.0",
+    "html-to-markdown>=3.10.6",
 ]
 classifiers = [
     "Development Status :: 3 - Alpha",

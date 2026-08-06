@@ -1,6 +1,12 @@
 Changelog
 =========
 
+0.3.0 - 2026-08-06
+------------------
+
+* Fix issue with conversion options in html-to-markdown library.
+
+
 0.2.0 - 2026-05-07
 ------------------
 
