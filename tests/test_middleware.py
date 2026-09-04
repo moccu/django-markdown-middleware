@@ -33,6 +33,84 @@ class TestMarkdownMiddleware:
         response = middleware(rf.post("/", HTTP_ACCEPT="text/markdown"))
         assert response["Content-Type"] == "text/html; charset=utf-8"
 
+    def test_head_request_converted_like_get(self, rf):
+        middleware = make_middleware()
+        response = middleware(rf.head("/", HTTP_ACCEPT="text/markdown"))
+        assert response.status_code == 200
+        assert response["Content-Type"] == "text/markdown; charset=utf-8"
+        assert "X-Markdown-Tokens" in response
+
+    def test_head_and_get_responses_match(self, rf):
+        middleware = make_middleware()
+        get_response = middleware(rf.get("/", HTTP_ACCEPT="text/markdown"))
+        head_response = middleware(rf.head("/", HTTP_ACCEPT="text/markdown"))
+        assert head_response["Content-Type"] == get_response["Content-Type"]
+        assert head_response["Content-Length"] == get_response["Content-Length"]
+        assert head_response["X-Markdown-Tokens"] == get_response["X-Markdown-Tokens"]
+
+    def test_head_no_accept_header_passes_through(self, rf):
+        middleware = make_middleware()
+        response = middleware(rf.head("/"))
+        assert response["Content-Type"] == "text/html; charset=utf-8"
+
+    def test_head_anonymous_only_blocks_authenticated(self, rf):
+        middleware = make_middleware()
+        request = rf.head("/", HTTP_ACCEPT="text/markdown")
+        request.user = type("User", (), {"is_authenticated": True})()
+        response = middleware(request)
+        assert response["Content-Type"] == "text/html; charset=utf-8"
+
+    def test_head_request_uses_same_cache_entry_as_get(self, rf, settings):
+        settings.MARKDOWN_MIDDLEWARE_CACHE_TIMEOUT = 60
+        call_count = 0
+
+        def get_response(request):
+            nonlocal call_count
+            call_count += 1
+            return make_html_response()
+
+        middleware = MarkdownMiddleware(get_response)
+        middleware(rf.get("/cached/", HTTP_ACCEPT="text/markdown"))
+        middleware(rf.head("/cached/", HTTP_ACCEPT="text/markdown"))
+        assert call_count == 1
+
+    def test_vary_accept_set_when_converted(self, rf):
+        middleware = make_middleware()
+        response = middleware(rf.get("/", HTTP_ACCEPT="text/markdown"))
+        assert response["Vary"] == "Accept"
+
+    def test_vary_accept_set_when_no_accept_header(self, rf):
+        middleware = make_middleware()
+        response = middleware(rf.get("/"))
+        assert response["Vary"] == "Accept"
+
+    def test_vary_accept_set_when_unrelated_accept_header(self, rf):
+        middleware = make_middleware()
+        response = middleware(rf.get("/", HTTP_ACCEPT="application/json"))
+        assert response["Vary"] == "Accept"
+
+    def test_vary_accept_set_when_authenticated_user_blocked(self, rf):
+        middleware = make_middleware()
+        request = rf.get("/", HTTP_ACCEPT="text/markdown")
+        request.user = type("User", (), {"is_authenticated": True})()
+        response = middleware(request)
+        assert response["Vary"] == "Accept"
+
+    def test_vary_accept_set_when_non_200_response(self, rf):
+        middleware = MarkdownMiddleware(lambda r: HttpResponse("Not Found", status=404))
+        response = middleware(rf.get("/", HTTP_ACCEPT="text/markdown"))
+        assert response["Vary"] == "Accept"
+
+    def test_vary_accept_appended_to_existing_vary_header(self, rf):
+        def get_response(request):
+            response = make_html_response()
+            response["Vary"] = "Cookie"
+            return response
+
+        middleware = MarkdownMiddleware(get_response)
+        response = middleware(rf.get("/", HTTP_ACCEPT="text/markdown"))
+        assert response["Vary"] == "Cookie, Accept"
+
     def test_no_accept_header_passes_through(self, rf):
         middleware = make_middleware()
         response = middleware(rf.get("/"))

@@ -3,6 +3,7 @@ import uuid
 
 from django.conf import settings
 from django.core.cache import cache
+from django.utils.cache import patch_vary_headers
 from html_to_markdown import ConversionOptions, convert
 
 CACHE_KEY_PREFIX = "markdown_middleware"
@@ -47,7 +48,7 @@ class MarkdownMiddleware:
         Process the request and convert HTML responses to Markdown when appropriate.
 
         Passes the request through unchanged unless all of the following are true:
-        - The request method is GET.
+        - The request method is GET or HEAD.
         - The request carries an ``Accept: text/markdown`` header.
         - ``MARKDOWN_MIDDLEWARE_ANONYMOUS_ONLY`` is False, or the user is not authenticated.
         - The response has HTTP status 200 and a ``text/html`` content type.
@@ -59,19 +60,33 @@ class MarkdownMiddleware:
         If ``MARKDOWN_MIDDLEWARE_CACHE_TIMEOUT`` is set the converted response is
         cached and served from cache on subsequent matching requests. The cache key
         is computed once and reused for both the cache read and write.
+
+        HEAD is handled like GET (per RFC 9110 Section 9.3.2, a HEAD response must
+        carry the same headers a GET response would); the response body is still
+        built here so it can be converted and measured, and the server is
+        responsible for omitting it from the actual reply.
+
+        Because the chosen representation depends on the ``Accept`` request
+        header, every response returned once that header has been inspected
+        carries ``Vary: Accept``, so caches and proxies don't serve the wrong
+        representation to a client with a different ``Accept`` header.
         """
-        if request.method != "GET":
+        if request.method not in ("GET", "HEAD"):
             return self.get_response(request)
 
         accept = request.META.get("HTTP_ACCEPT", "")
         if "text/markdown" not in accept:
-            return self.get_response(request)
+            response = self.get_response(request)
+            patch_vary_headers(response, ["Accept"])
+            return response
 
         anonymous_only = getattr(settings, "MARKDOWN_MIDDLEWARE_ANONYMOUS_ONLY", True)
         if anonymous_only and getattr(
             getattr(request, "user", None), "is_authenticated", False
         ):
-            return self.get_response(request)
+            response = self.get_response(request)
+            patch_vary_headers(response, ["Accept"])
+            return response
 
         cache_timeout = getattr(settings, "MARKDOWN_MIDDLEWARE_CACHE_TIMEOUT", None)
         cache_key = self.get_full_cache_key(request) if cache_timeout is not None else None
@@ -82,6 +97,7 @@ class MarkdownMiddleware:
                 return cached
 
         response = self.get_response(request)
+        patch_vary_headers(response, ["Accept"])
 
         if response.status_code != 200:
             return response

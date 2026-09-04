@@ -1,6 +1,15 @@
 Changelog
 =========
 
+0.3.1 - 2026-09-04
+------------------
+
+* Fix ``HEAD`` requests bypassing Markdown conversion, so they no longer
+  return a different ``Content-Type`` than the equivalent ``GET`` request.
+* Add ``Vary: Accept`` to responses handled by the middleware, since the
+  chosen representation depends on the ``Accept`` request header.
+
+
 0.3.0 - 2026-08-06
 ------------------
 
