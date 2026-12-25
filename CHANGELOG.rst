@@ -1,6 +1,17 @@
 Changelog
 =========
 
+Unreleased
+----------
+
+* Add ``MarkdownMiddleware.get_convert_options(request)`` hook, so subclasses
+  can vary the conversion options per request (e.g. per site). The default
+  returns a copy of ``MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS``.
+* Add ``MARKDOWN_MIDDLEWARE_ABSOLUTE_URL`` setting (default ``False``) to
+  resolve relative links and image sources against the request's absolute URL.
+* Require ``html-to-markdown>=4.1.1``.
+
+
 0.3.1 - 2026-09-04
 ------------------
 

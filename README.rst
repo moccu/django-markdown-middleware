@@ -139,6 +139,33 @@ Both options combined:
 See the `html-to-markdown documentation <https://docs.html-to-markdown.kreuzberg.dev/>`_
 for the full list of available options.
 
+Set ``MARKDOWN_MIDDLEWARE_ABSOLUTE_URL`` to ``True`` to turn relative links
+and image sources into absolute URLs (defaults to ``False``). The middleware
+then sets ``base_url`` to the absolute URL of the request
+(``request.build_absolute_uri()``), which also works on multi-site setups:
+
+.. code-block:: python
+
+    MARKDOWN_MIDDLEWARE_ABSOLUTE_URL = True
+
+To vary the conversion options per request, for example per site in a
+multi-site setup, subclass the middleware and override
+``get_convert_options``. It receives the request and returns the keyword
+arguments for ``ConversionOptions``; by default it returns a copy of
+``MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS``:
+
+.. code-block:: python
+
+    from markdown_middleware.middleware import MarkdownMiddleware
+
+
+    class SiteMarkdownMiddleware(MarkdownMiddleware):
+        def get_convert_options(self, request):
+            options = super().get_convert_options(request)
+            if request.get_host() == "docs.example.com":
+                options["strip_tags"] = ["svg"]
+            return options
+
 
 Prepare for development
 -----------------------

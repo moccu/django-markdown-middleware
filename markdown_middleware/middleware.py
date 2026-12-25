@@ -43,6 +43,26 @@ class MarkdownMiddleware:
 
         return f"{CACHE_KEY_PREFIX}:{path_token}:{qs_digest}"
 
+    def get_convert_options(self, request):
+        """
+        Return the keyword arguments for ``html-to-markdown``'s ``ConversionOptions``.
+
+        Defaults to a copy of ``MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS``, or an empty
+        dict when the setting is absent or ``None``. When
+        ``MARKDOWN_MIDDLEWARE_ABSOLUTE_URL`` is True, ``base_url`` is set to the
+        absolute URL of the request, so relative links and image sources are
+        resolved to absolute URLs.
+
+        Override this in a subclass to vary the options per request, for example
+        per site or per host. An empty dict means the library's defaults are used.
+        """
+        options = dict(getattr(settings, "MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS", None) or {})
+
+        if getattr(settings, "MARKDOWN_MIDDLEWARE_ABSOLUTE_URL", False):
+            options["base_url"] = request.build_absolute_uri()
+
+        return options
+
     def __call__(self, request):
         """
         Process the request and convert HTML responses to Markdown when appropriate.
@@ -107,7 +127,7 @@ class MarkdownMiddleware:
             return response
 
         html = response.content.decode(response.charset or "utf-8")
-        convert_options = getattr(settings, "MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS", None)
+        convert_options = self.get_convert_options(request)
         options = ConversionOptions(**convert_options) if convert_options else None
         result = convert(html, options)
         markdown = result.content
