@@ -374,3 +374,79 @@ class TestMarkdownMiddleware:
         response = middleware(rf.get("/", HTTP_ACCEPT="text/markdown"))
         assert response.status_code == 200
         assert "text/markdown" in response["Content-Type"]
+
+    def test_get_convert_options_defaults_to_setting(self, rf, settings):
+        settings.MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS = {"strip_tags": ["svg"]}
+        middleware = make_middleware()
+        options = middleware.get_convert_options(rf.get("/"))
+        assert options == {"strip_tags": ["svg"]}
+        options["strip_tags"] = ["img"]
+        assert settings.MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS == {"strip_tags": ["svg"]}
+
+    def test_get_convert_options_without_setting_is_empty(self, rf):
+        middleware = make_middleware()
+        assert middleware.get_convert_options(rf.get("/")) == {}
+
+    def test_get_convert_options_override_per_request(self, rf, settings):
+        settings.MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS = {"strip_tags": ["svg"]}
+        settings.ALLOWED_HOSTS = ["strip-images.example.com", "other.example.com"]
+
+        class PerHostMiddleware(MarkdownMiddleware):
+            def get_convert_options(self, request):
+                options = super().get_convert_options(request)
+                if request.get_host() == "strip-images.example.com":
+                    options["exclude_selectors"] = ["img"]
+                return options
+
+        html = (
+            "<html><body>"
+            '<img src="https://example.com/image.png" alt="linked"/>'
+            '<svg xmlns="http://www.w3.org/2000/svg"><circle r="40"/></svg>'
+            "</body></html>"
+        )
+        middleware = PerHostMiddleware(lambda r: make_html_response(html))
+
+        response = middleware(
+            rf.get("/", HTTP_ACCEPT="text/markdown", HTTP_HOST="strip-images.example.com")
+        )
+        content = response.content.decode("utf-8")
+        assert "image.png" not in content
+        assert "circle" not in content
+
+        response = middleware(
+            rf.get("/", HTTP_ACCEPT="text/markdown", HTTP_HOST="other.example.com")
+        )
+        content = response.content.decode("utf-8")
+        assert "image.png" in content
+        assert "circle" not in content
+
+    def test_absolute_url_disabled_keeps_relative_links(self, rf):
+        html = '<html><body><a href="/about/">About</a><img src="logo.png" alt="Logo"/></body></html>'
+        middleware = MarkdownMiddleware(lambda r: make_html_response(html))
+        response = middleware(rf.get("/blog/", HTTP_ACCEPT="text/markdown"))
+        content = response.content.decode("utf-8")
+        assert "](/about/)" in content
+        assert "](logo.png)" in content
+
+    def test_absolute_url_resolves_relative_links(self, rf, settings):
+        settings.MARKDOWN_MIDDLEWARE_ABSOLUTE_URL = True
+        settings.ALLOWED_HOSTS = ["example.com"]
+        html = '<html><body><a href="/about/">About</a><img src="logo.png" alt="Logo"/></body></html>'
+        middleware = MarkdownMiddleware(lambda r: make_html_response(html))
+        response = middleware(
+            rf.get("/blog/", HTTP_ACCEPT="text/markdown", HTTP_HOST="example.com")
+        )
+        content = response.content.decode("utf-8")
+        assert "](http://example.com/about/)" in content
+        assert "](http://example.com/blog/logo.png)" in content
+
+    def test_absolute_url_combined_with_convert_options(self, rf, settings):
+        settings.MARKDOWN_MIDDLEWARE_ABSOLUTE_URL = True
+        settings.MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS = {"strip_tags": ["svg"]}
+        middleware = make_middleware()
+        options = middleware.get_convert_options(rf.get("/blog/?page=2"))
+        assert options == {
+            "strip_tags": ["svg"],
+            "base_url": "http://testserver/blog/?page=2",
+        }
+        assert settings.MARKDOWN_MIDDLEWARE_CONVERT_OPTIONS == {"strip_tags": ["svg"]}
